@@ -181,7 +181,7 @@ struct NativeWebView: View {
         let characterCount = plainText.count
         let estimatedLines = max(1, characterCount / 80)
         let textHeight = Double(estimatedLines) * Double(fontSize) * lineHeightValue
-        let finalHeight = max(400, min(textHeight + 100, 3000))
+        let finalHeight = max(400, textHeight + 200)
 
         Logger.ui.warning("NativeWebView - Using fallback height: \(finalHeight)px")
         DispatchQueue.main.async {

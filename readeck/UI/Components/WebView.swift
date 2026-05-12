@@ -48,6 +48,13 @@ struct WebView: UIViewRepresentable {
         context.coordinator.onAnnotationCreated = onAnnotationCreated
         context.coordinator.onScrollToPosition = onScrollToPosition
 
+        // Skip expensive HTML processing and reload if nothing relevant changed.
+        // Without this guard every scroll event (which updates readingProgress in the
+        // parent view) triggers a full WebView reload — catastrophic for large articles.
+        let contentId = "\(htmlContent.hashValue)-\(settings.webViewIdentifier)-\(colorScheme)-\(selectedAnnotationId ?? "")"
+        guard contentId != context.coordinator.lastLoadedContentId else { return }
+        context.coordinator.lastLoadedContentId = contentId
+
         let isDarkMode = colorScheme == .dark
         let fontSize = settings.fontSizeNumeric.map { Int($0) } ?? getFontSize(from: settings.fontSize ?? .extraLarge)
         let horizontalMargin = Int(settings.horizontalMargin ?? 16)
@@ -366,7 +373,12 @@ struct WebView: UIViewRepresentable {
         </body>
         </html>
         """
-        webView.loadHTMLString(styledHTML, baseURL: nil)
+        // load(data:) handles multi-MB HTML reliably; loadHTMLString silently fails above ~10 MB.
+        if let data = styledHTML.data(using: .utf8) {
+            webView.load(data, mimeType: "text/html", characterEncodingName: "UTF-8", baseURL: URL(fileURLWithPath: "/"))
+        } else {
+            webView.loadHTMLString(styledHTML, baseURL: nil)
+        }
     }
 
     func dismantleUIView(_ webView: WKWebView, coordinator: WebViewCoordinator) {
@@ -736,6 +748,9 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageH
 
     // WebView reference
     weak var webView: WKWebView?
+
+    // Change detection — avoids reloading on every parent state update (e.g. scroll events)
+    var lastLoadedContentId: String = ""
 
     // Height management
     var lastHeight: Double = 0
